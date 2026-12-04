@@ -43,6 +43,10 @@
           "version": "3.24"
         },
         {
+          "release": "3.25",
+          "version": "3.25"
+        },
+        {
           "release": "edge",
           "version": "edge"
         }
@@ -306,5 +310,5 @@
     }
   },
   "schema": 1,
-  "source_commit": "beffebf835c211c8bdc5e00104bb5a736e26939c"
+  "source_commit": "62d22404cd343b159123b146eab447d76aee281f"
 }
