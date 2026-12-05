@@ -17,6 +17,8 @@ alpine_3.23_3.23_x86_64_cloud.tar.xz
 alpine_3.23_3.23_x86_64_default.tar.xz
 alpine_3.24_3.24_x86_64_cloud.tar.xz
 alpine_3.24_3.24_x86_64_default.tar.xz
+alpine_3.25_3.25_x86_64_cloud.tar.xz
+alpine_3.25_3.25_x86_64_default.tar.xz
 alpine_edge_edge_x86_64_cloud.tar.xz
 alpine_edge_edge_x86_64_default.tar.xz
 archlinux_current_current_x86_64_cloud.tar.xz
