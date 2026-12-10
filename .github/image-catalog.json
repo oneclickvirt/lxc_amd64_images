@@ -123,10 +123,6 @@
       ],
       "releases": [
         {
-          "release": "43",
-          "version": "43"
-        },
-        {
           "release": "44",
           "version": "44"
         },
@@ -310,5 +306,5 @@
     }
   },
   "schema": 1,
-  "source_commit": "8406ecdddcf2119e1b5e53def41af6de111f309c"
+  "source_commit": "69cc76da5eba365237867586dfeb8ad9f51f3e65"
 }
