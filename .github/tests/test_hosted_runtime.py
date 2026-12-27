@@ -64,7 +64,10 @@ class GuestAgentTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             folder=Path(temporary)
             for variant in ['default','cloud']:
-                rootfs=folder/('debian_13_trixie_amd64_'+variant+'.tar.xz');rootfs.touch()
+                rootfs=folder/('debian_13_trixie_amd64_'+variant+'.tar.xz')
+                with tarfile.open(rootfs,'w:xz') as source:
+                    info=tarfile.TarInfo('etc/resolv.conf');info.size=0
+                    source.addfile(info,io.BytesIO())
                 metadata,_=runtime.unpack(rootfs,folder,'incus')
                 with tarfile.open(metadata) as archive:
                     dns=archive.extractfile('templates/resolv.conf.tpl').read().decode()
@@ -75,9 +78,28 @@ class GuestAgentTests(unittest.TestCase):
                         self.assertIn('nameservers:',seed)
                         self.assertIn('user.hosted_dns',seed)
 
+    def test_missing_or_symlinked_resolver_is_left_to_guest_networking(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder=Path(temporary)
+            for variant,member in [('default',None),('cloud','etc/resolv.conf')]:
+                rootfs=folder/('debian_10_buster_amd64_'+variant+'.tar.xz')
+                with tarfile.open(rootfs,'w:xz') as source:
+                    if member:
+                        info=tarfile.TarInfo(member);info.type=tarfile.SYMTYPE
+                        info.linkname='../run/systemd/resolve/stub-resolv.conf'
+                        source.addfile(info)
+                metadata,_=runtime.unpack(rootfs,folder,'incus')
+                with tarfile.open(metadata) as archive:
+                    manifest=archive.extractfile('metadata.yaml').read().decode()
+                    self.assertNotIn('/etc/resolv.conf:',manifest)
+                    self.assertNotIn('templates/resolv.conf.tpl',archive.getnames())
+
     def test_cloud_rootfs_receives_consumer_seed(self):
         with tempfile.TemporaryDirectory() as temporary:
-            folder=Path(temporary);rootfs=folder/'debian_13_trixie_amd64_cloud.tar.xz';rootfs.touch()
+            folder=Path(temporary);rootfs=folder/'debian_13_trixie_amd64_cloud.tar.xz'
+            with tarfile.open(rootfs,'w:xz') as source:
+                info=tarfile.TarInfo('etc/resolv.conf');info.size=0
+                source.addfile(info,io.BytesIO())
             metadata,actual=runtime.unpack(rootfs,folder,'incus')
             self.assertEqual(actual,rootfs)
             with tarfile.open(metadata) as archive:
