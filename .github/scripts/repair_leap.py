@@ -38,6 +38,24 @@ def resolver_mountpoint(root):
         os.close(fd)
 
 
+def ensure_wicked_network(root):
+    """Older raw Leap rootfs files have wicked enabled but only ifcfg-lo."""
+    if not (root / 'usr/lib/systemd/system/wicked.service').is_file():
+        return
+    network = root / 'etc/sysconfig/network'
+    if network.resolve() != root.resolve() / 'etc/sysconfig/network' or not network.is_dir():
+        raise ValueError('Expected an in-image wicked network directory')
+    # Keep explicit network configuration, without following symbolic links.
+    config = network / 'ifcfg-eth0'
+    try:
+        with config.open('x') as stream:
+            stream.write("STARTMODE='auto'\nBOOTPROTO='dhcp'\n")
+    except FileExistsError:
+        if not config.is_file() or config.is_symlink():
+            raise ValueError('Unexpected wicked interface file')
+        return
+
+
 def install_ssh(root, filename):
     match = LEAP.fullmatch(filename)
     if not match:
@@ -49,6 +67,9 @@ def install_ssh(root, filename):
     identity = {k: v.strip('"') for k, _, v in (line.partition('=') for line in release.read_text().splitlines())}
     if identity.get('ID') != 'opensuse-leap' or identity.get('VERSION_ID') != version:
         raise ValueError('Leap release identity does not match the selected image')
+
+    if filename.endswith('.tar.xz'):
+        ensure_wicked_network(root)
 
     # Never start the guest to install packages. Only the disposable rootfs is
     # writable. The resolver, repository config, logs and cache are ephemeral.

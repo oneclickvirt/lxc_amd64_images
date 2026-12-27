@@ -9,7 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from image_ssh_identity import FEDORA_PRESET, FEDORA_POLICY
 from repair_image_hostkeys import repair_tar, inventory
-from repair_leap import install_ssh, resolver_mountpoint
+from repair_leap import install_ssh, resolver_mountpoint, ensure_wicked_network
 from repair_published_selection import select
 
 
@@ -72,6 +72,34 @@ class RetainedRepairTests(unittest.TestCase):
             resolver.parent.symlink_to(tmp)
             with self.assertRaises(ValueError), resolver_mountpoint(root):
                 self.fail('followed an external directory')
+
+    def test_raw_wicked_dhcp_only_repairs_missing_interfaces(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'image'
+            network = root / 'etc/sysconfig/network'
+            network.mkdir(parents=True)
+            cfg = network / 'ifcfg-eth0'
+            ensure_wicked_network(root)
+            self.assertFalse(cfg.exists())
+            service = root / 'usr/lib/systemd/system/wicked.service'
+            service.parent.mkdir(parents=True)
+            service.touch()
+            ensure_wicked_network(root)
+            self.assertEqual(cfg.read_text(), "STARTMODE='auto'\nBOOTPROTO='dhcp'\n")
+            cfg.write_text('existing')
+            ensure_wicked_network(root)
+            self.assertEqual(cfg.read_text(), 'existing')
+            cfg.unlink()
+            cfg.symlink_to(Path(tmp) / 'outside')
+            with self.assertRaises(ValueError):
+                ensure_wicked_network(root)
+            self.assertFalse((Path(tmp) / 'outside').exists())
+            cfg.unlink()
+            network.rmdir()
+            network.symlink_to(tmp)
+            with self.assertRaises(ValueError):
+                ensure_wicked_network(root)
+            self.assertFalse((Path(tmp) / 'ifcfg-eth0').exists())
 
     def test_leap_package_install_requires_exact_image_identity_and_signed_repository(self):
         with tempfile.TemporaryDirectory() as tmp, patch('repair_leap.subprocess.run') as run:
