@@ -11,6 +11,10 @@ name: Replace inherited SSH identities in published container images
         type: choice
         options: [all, amd64, arm64]
         default: all
+      image:
+        description: Exact published container filenames separated by spaces, including retained releases (optional)
+        type: string
+        default: ''
 permissions:
   contents: write
 concurrency:
@@ -32,9 +36,18 @@ jobs:
     - id: catalog
       env:
         CI_IMAGE_AUTOMATIC: 'true'
+        GH_TOKEN: ${{ github.token }}
+        IMAGE: ${{ inputs.image }}
         DISTRO: ${{ inputs.distro }}
         ARCH: ${{ inputs.arch }}
-      run: python3 .github/scripts/image_catalog.py matrix --distro "$DISTRO" --arch "$ARCH" --scope current --kind container
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [[ -n "$IMAGE" ]]; then
+          python3 .github/scripts/repair_published_selection.py
+        else
+          python3 .github/scripts/image_catalog.py matrix --distro "$DISTRO" --arch "$ARCH" --scope current --kind container
+        fi
   repair:
     needs: catalog
     if: needs.catalog.outputs.count != '0'
@@ -51,6 +64,7 @@ jobs:
       CI_IMAGE_RELEASES: ${{ matrix.release }}
       DISTRO: ${{ matrix.distro }}
       ARCH: ${{ matrix.arch }}
+      SELECTED_IMAGE: ${{ matrix.image }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -58,15 +72,19 @@ jobs:
     - name: Prepare disposable hosted consumer
       run: |
         bash .github/scripts/prepare_hosted_runtime.sh incus
-        sudo apt-get install -y --no-install-recommends squashfs-tools
+        sudo apt-get install -y --no-install-recommends squashfs-tools bubblewrap libarchive-tools
     - name: Download verified assets, remove inherited identities and test every variant
       env:
         GH_TOKEN: ${{ github.token }}
       shell: bash
       run: |
         set -euo pipefail
-        output=$(bash build_images.sh "$DISTRO" false "$ARCH" | tail -n 1)
-        read -r -a assets <<< "$output"
+        if [[ -n "$SELECTED_IMAGE" ]]; then
+          read -r -a assets <<< "$SELECTED_IMAGE"
+        else
+          output=$(bash build_images.sh "$DISTRO" false "$ARCH" | tail -n 1)
+          read -r -a assets <<< "$output"
+        fi
         [[ ${#assets[@]} -gt 0 ]]
         for file in "${assets[@]}"; do
           IMAGE="$file" TAG="$DISTRO" python3 .github/scripts/published_image_suite.py download

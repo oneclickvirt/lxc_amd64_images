@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Repair public container archives without changing application/package files."""
+"""Repair SSH startup and remove inherited identities from container archives."""
 import argparse
 import io
 import lzma
@@ -11,7 +11,8 @@ import tarfile
 import tempfile
 import zipfile
 
-from image_ssh_identity import KEY_PATH, runtime_files
+from repair_leap import LEAP, install_ssh
+from image_ssh_identity import FEDORA_POLICY, FEDORA_PRESET, KEY_PATH, runtime_files
 
 
 def member_name(name):
@@ -30,8 +31,34 @@ def inventory(path):
 
 
 def repair_tar(path, target):
+    if LEAP.fullmatch(path.name):
+        with tempfile.TemporaryDirectory(prefix='leap-ssh-') as temporary:
+            root = Path(temporary)
+            subprocess.run(['bsdtar', '--acls', '--xattrs', '-xf', str(path.resolve()),
+                            '-C', str(root)], check=True, timeout=300)
+            install_ssh(root, path.name)
+            removed = repair_directory(root)
+            subprocess.run(['bsdtar', '--format', 'pax', '--acls', '--xattrs', '--options', 'xz:compression-level=3',
+                            '-cJf', str(target.resolve()), '-C', str(root), '.'], check=True, timeout=600)
+        if any(KEY_PATH.fullmatch(name) for name in inventory(target)):
+            raise ValueError('Repaired archive retains a builder SSH identity')
+        return removed
     names = inventory(path)
     additions = runtime_files(names)
+    omit = set()
+    local_link = 'etc/systemd/system/cloud-init.target.wants/cloud-init-local.service'
+    local_unit = 'usr/lib/systemd/system/cloud-init-local.service'
+    add_local = False
+    if 'etc/fedora-release' in names and 'usr/lib/systemd/system/sshd.service' in names:
+        additions[FEDORA_PRESET] = FEDORA_POLICY
+        omit.add('etc/systemd/system/sockets.target.wants/sshd.socket')
+        # Old raw LXC cloud variants disabled the very service that renders
+        # the consumer's eth0 config. Preserve non-cloud images and user data.
+        if path.name.endswith('_cloud.tar.xz'):
+            if local_unit not in names:
+                raise ValueError('Fedora cloud archive lacks cloud-init-local.service')
+            omit.add('etc/cloud/cloud-init.disabled')
+            add_local = local_link not in names
     removed = 0
     # Streaming preserves modes, owners, symlinks, hardlinks, PAX attributes
     # and file contents. Private key members are skipped, never extracted.
@@ -41,7 +68,7 @@ def repair_tar(path, target):
             if KEY_PATH.fullmatch(name):
                 removed += 1
                 continue
-            if name in additions:
+            if name in additions or name in omit:
                 continue
             output.addfile(member, source.extractfile(member) if member.isfile() else None)
         for name, content in additions.items():
@@ -51,6 +78,12 @@ def repair_tar(path, target):
             member.mode = 0o644
             member.size = len(payload)
             output.addfile(member, io.BytesIO(payload))
+        if add_local:
+            member = tarfile.TarInfo('./' + local_link)
+            member.type = tarfile.SYMTYPE
+            member.mode = 0o777
+            member.linkname = '/' + local_unit
+            output.addfile(member)
     if any(KEY_PATH.fullmatch(name) for name in inventory(target)):
         raise ValueError('Repaired archive retains a builder SSH identity')
     return removed
@@ -102,7 +135,10 @@ def repair_directory(root):
 def repair_zip(path, target):
     with tempfile.TemporaryDirectory(prefix='image-hostkeys-') as temporary, zipfile.ZipFile(path) as source:
         root = Path(temporary)
-        members = {member_name(i.filename): i for i in source.infolist() if not i.is_dir()}
+        entries = [i for i in source.infolist() if not i.is_dir()]
+        if len(entries) != 2:
+            raise ValueError('Expected exactly two native container files')
+        members = {member_name(i.filename): i for i in entries}
         if len(members) != 2 or 'rootfs.squashfs' not in members or not any(n in members for n in ('incus.tar.xz', 'lxd.tar.xz')):
             raise ValueError('Expected one native container metadata/rootfs pair')
         squashfs = root / 'original.squashfs'

@@ -37,6 +37,10 @@ class RPMBootTests(unittest.TestCase):
             normalize(root)
             self.assertEqual(snapshot, {p.name: p.read_bytes() for p in definitions.iterdir()})
             fedora = verify((definitions / 'fedora.yaml').read_text())
+            policies = [f for f in fedora['files'] if f['path'] == '/etc/systemd/system-preset/00-ocv-sshd.preset']
+            self.assertEqual(len(policies), 1)
+            self.assertEqual(policies[0]['types'], ['container'])
+            self.assertEqual(policies[0]['content'].splitlines(), ['disable sshd.socket', 'enable sshd.service'])
             self.assertTrue(any(a['trigger'] == 'post-packages' and a['action'] == 'systemd-machine-id-setup' for a in fedora['actions']))
             devices = next(a for a in fedora['actions'] if 'hosted-fedora-arm-device-deadline' in a['action'])
             self.assertEqual(devices['types'], ['vm'])

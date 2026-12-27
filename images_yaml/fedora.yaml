@@ -145,6 +145,13 @@ files:
   content: |
     hostonly="no"
     add_drivers+=" virtio_scsi virtio_blk virtio_pci virtio_console sd_mod ext4 "
+- path: /etc/systemd/system-preset/00-ocv-sshd.preset
+  generator: dump
+  types:
+  - container
+  content: |
+    disable sshd.socket
+    enable sshd.service
 packages:
   manager: dnf
   update: true

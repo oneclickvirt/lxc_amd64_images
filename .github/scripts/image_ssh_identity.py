@@ -2,6 +2,11 @@
 import re
 
 
+# Fedora may preset both units at first boot. sshd.socket conflicts
+# with sshd.service and systemd can discard both start jobs.
+FEDORA_PRESET = 'etc/systemd/system-preset/00-ocv-sshd.preset'
+FEDORA_POLICY = 'disable sshd.socket\nenable sshd.service\n'
+
 KEY_PATH = re.compile(r'^(?:etc/ssh/ssh_host_[^/]+_key(?:\.pub|-cert\.pub)?|etc/dropbear/dropbear_[^/]+_host_key)$')
 UNIT = '''[Unit]
 Description=Generate this instance's missing SSH host keys
