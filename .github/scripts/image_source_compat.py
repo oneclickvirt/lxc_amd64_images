@@ -544,6 +544,10 @@ if [ -L /etc/resolv.conf ]; then
       ;;
   esac
 fi
+if [ ! -e /etc/resolv.conf ]; then
+  rm -f /etc/resolv.conf
+  touch /etc/resolv.conf
+fi
 """}
         actions = document.setdefault('actions', [])
         if NATIVE_IMAGE_ARCHIVES:

@@ -223,7 +223,13 @@ class ImageSourceRefreshTests(unittest.TestCase):
         directory = self.root / 'resolver-fixture'
         directory.mkdir()
         resolver = directory / 'resolv.conf'
-        for target in ['/run/netconfig/resolv.conf', '../run/systemd/resolve/stub-resolv.conf',
+        resolver.unlink(missing_ok=True)
+        subprocess.run(['sh', '-c', hook.replace('/etc/resolv.conf', str(resolver))], check=True, timeout=5)
+        self.assertTrue(resolver.is_file())
+        self.assertFalse(resolver.is_symlink())
+        self.assertEqual(resolver.read_text(), '')
+        for target in ['/custom/missing-resolver', '/run/netconfig/resolv.conf',
+                       '../run/systemd/resolve/stub-resolv.conf',
                        '/var/run/netconfig/resolv.conf', '../var/run/netconfig/resolv.conf']:
             resolver.unlink(missing_ok=True)
             resolver.symlink_to(target)
