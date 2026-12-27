@@ -316,6 +316,15 @@ packages:
     action: install
 actions:
 - trigger: post-unpack
+  action: |
+    #!/bin/sh
+    set -eu
+    # hosted-suse-repository-https
+    for repo in /etc/zypp/repos.d/*.repo; do
+      [ -f "$repo" ] || continue
+      sed -i -E 's@http://(download|cdn)\.opensuse\.org/@https://\1.opensuse.org/@g' "$repo"
+    done
+- trigger: post-unpack
   action: |-
     #!/bin/sh
     set -eux
