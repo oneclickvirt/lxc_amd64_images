@@ -18,7 +18,9 @@ name: Mirror image releases to Dufs
       - 'openeuler x86_64'
       - 'opensuse x86_64'
       - 'openwrt x86_64'
-      - 'oralce x86_64'
+      - 'oracle x86_64'
+      - 'Hosted image build and boot validation'
+      - 'Replace inherited SSH identities in published container images'
       - 'rockylinux x86_64'
       - 'ubuntu x86_64'
     types: [completed]
