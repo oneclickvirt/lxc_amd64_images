@@ -9,7 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from image_ssh_identity import FEDORA_PRESET, FEDORA_POLICY
 from repair_image_hostkeys import repair_tar, inventory
-from repair_leap import install_ssh
+from repair_leap import install_ssh, resolver_mountpoint
 from repair_published_selection import select
 
 
@@ -35,6 +35,44 @@ class RetainedRepairTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 select(items, names[0])
 
+    def test_resolver_restored_after_success_and_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'image'
+            resolver = root / 'etc/resolv.conf'
+            resolver.parent.mkdir(parents=True)
+            for original in ('missing', 'empty', 'regular', 'link'):
+                for fail in (True, False):
+                    with self.subTest(original=original, fail=fail):
+                        if original == 'link':
+                            resolver.symlink_to('/var/run/netconfig/resolv.conf')
+                        elif original != 'missing':
+                            resolver.write_text('' if original == 'empty' else 'old dns')
+                            resolver.chmod(0o640)
+                        before = resolver.lstat() if original != 'missing' else None
+                        try:
+                            with resolver_mountpoint(root):
+                                self.assertFalse(resolver.is_symlink())
+                                self.assertEqual(resolver.read_bytes(), b'')
+                                if fail:
+                                    raise RuntimeError('package failed')
+                        except RuntimeError as error:
+                            self.assertTrue(fail)
+                            self.assertEqual(str(error), 'package failed')
+                        if original == 'missing':
+                            self.assertFalse(resolver.exists() or resolver.is_symlink())
+                        else:
+                            self.assertEqual(resolver.lstat().st_ino, before.st_ino)
+                            self.assertEqual(resolver.lstat().st_mode, before.st_mode)
+                            if original == 'link':
+                                self.assertEqual(str(resolver.readlink()), '/var/run/netconfig/resolv.conf')
+                            else:
+                                self.assertEqual(resolver.read_text(), '' if original == 'empty' else 'old dns')
+                            resolver.unlink()
+            resolver.parent.rmdir()
+            resolver.parent.symlink_to(tmp)
+            with self.assertRaises(ValueError), resolver_mountpoint(root):
+                self.fail('followed an external directory')
+
     def test_leap_package_install_requires_exact_image_identity_and_signed_repository(self):
         with tempfile.TemporaryDirectory() as tmp, patch('repair_leap.subprocess.run') as run:
             root = Path(tmp)
@@ -50,7 +88,12 @@ class RetainedRepairTests(unittest.TestCase):
             run.assert_not_called()
             release.write_text('ID="opensuse-leap"\nVERSION_ID="15.6"\n')
 
+            (root / 'etc').mkdir()
+
             def inspect(command, **options):
+                index = command.index('/etc/resolv.conf')
+                self.assertEqual(command[index-1:index+2], ['--ro-bind', '/etc/resolv.conf', '/etc/resolv.conf'])
+                self.assertTrue((root / 'etc/resolv.conf').is_file())
                 self.assertEqual(command[0], 'bwrap')
                 self.assertIn('--clearenv', command)
                 repo = Path(command[command.index('/etc/zypp/repos.d') - 1]) / 'oss.repo'
