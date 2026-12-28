@@ -217,6 +217,22 @@ done
         actions.insert(0, hook)
 
 
+def leap_container_dhcp(document):
+    """Keep retired Leap 15 rebuilds usable without changing networkd images."""
+    hook = {'trigger': 'post-files', 'types': ['container'], 'releases': ['15.4', '15.5', '15.6'],
+            'action': """#!/bin/sh
+set -eu
+# hosted-leap-container-dhcp
+cfg=/etc/sysconfig/network/ifcfg-eth0
+if [ -f /usr/lib/systemd/system/wicked.service ] && [ ! -e "$cfg" ] && [ ! -L "$cfg" ]; then
+  printf '%s\\n' "STARTMODE='auto'" "BOOTPROTO='dhcp'" > "$cfg"
+fi
+"""}
+    actions = document.setdefault('actions', [])
+    if hook not in actions:
+        actions.append(hook)
+
+
 def normalize(root):
     path = root / 'images_yaml/debian.yaml'
     document = verify(path.read_text())
@@ -404,6 +420,7 @@ kernel_path=$(find /boot -name "vmlinuz-${kver}" || true)"""
     path = root / 'images_yaml/opensuse.yaml'
     document = verify(path.read_text())
     opensuse_https(document)
+    leap_container_dhcp(document)
     # Upstream removed vim-minimal, so legacy text insertion no longer adds
     # the default variant's SSH server or certificate-verifying HTTP client.
     sets = document.setdefault('packages', {}).setdefault('sets', [])

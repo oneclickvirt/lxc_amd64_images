@@ -1,5 +1,6 @@
 """Run the archive and selection logic against small disposable fixtures."""
 from pathlib import Path
+import io
 import sys
 import tarfile
 import tempfile
@@ -14,6 +15,46 @@ from repair_published_selection import select
 
 
 class RetainedRepairTests(unittest.TestCase):
+    def test_leap_cloud_repair_restores_first_boot_network_and_preserves_custom_config(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / 'opensuse_15.6_15.6_arm64_cloud.tar.xz'
+            dst = Path(tmp) / 'patched.tar.xz'
+            nic = 'etc/sysconfig/network/ifcfg-eth0'
+            local = 'usr/lib/systemd/system/cloud-init-local.service'
+            disabled = 'etc/cloud/cloud-init.disabled'
+            for custom in (None, b"BOOTPROTO='static'"):
+                files = {disabled: b'', local: b'unit', 'usr/lib/systemd/system/wicked.service': b'unit',
+                         'usr/lib/os-release': b'ID="opensuse-leap"\nVERSION_ID="15.6"\n'}
+                if custom:
+                    files[nic] = custom
+                with tarfile.open(src, 'w:xz') as archive:
+                    for name, data in files.items():
+                        entry = tarfile.TarInfo('./' + name)
+                        entry.size = len(data)
+                        archive.addfile(entry, io.BytesIO(data))
+                repair_tar(src, dst)
+                with tarfile.open(dst, 'r:xz') as archive:
+                    self.assertNotIn('./' + disabled, archive.getnames())
+                    self.assertEqual(archive.extractfile('./' + nic).read(),
+                                     custom or b"STARTMODE='auto'\nBOOTPROTO='dhcp'\n")
+                    link = archive.getmember('./etc/systemd/system/cloud-init.target.wants/cloud-init-local.service')
+                    self.assertEqual(link.linkname, '/' + local)
+            other = src.with_name(src.name.replace('15.6', '15.5'))
+            src.rename(other)
+            with self.assertRaisesRegex(ValueError, 'identity'):
+                repair_tar(other, dst)
+
+    def test_leap_source_refresh_reapplies_one_scoped_dhcp_hook(self):
+        from image_source_compat import leap_container_dhcp, verify
+        document = {}
+        leap_container_dhcp(document)
+        leap_container_dhcp(document)
+        hook, = document['actions']
+        self.assertEqual(hook['releases'], ['15.4', '15.5', '15.6'])
+        self.assertEqual(hook['types'], ['container'])
+        current = verify((Path(__file__).resolve().parents[2] / 'images_yaml/opensuse.yaml').read_text())
+        self.assertIn(hook, current['actions'])
+
     def test_group_variants_only_within_the_same_publication_lock(self):
         names = ['fedora_40_40_x86_64_cloud.tar.xz', 'fedora_40_40_x86_64_default.tar.xz',
                  'fedora_37_37_x86_64_cloud.tar.xz']

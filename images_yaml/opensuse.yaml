@@ -603,6 +603,25 @@ actions:
           ;;
       esac
     fi
+    if [ ! -e /etc/resolv.conf ]; then
+      rm -f /etc/resolv.conf
+      touch /etc/resolv.conf
+    fi
+- trigger: post-files
+  types:
+  - container
+  releases:
+  - '15.4'
+  - '15.5'
+  - '15.6'
+  action: |
+    #!/bin/sh
+    set -eu
+    # hosted-leap-container-dhcp
+    cfg=/etc/sysconfig/network/ifcfg-eth0
+    if [ -f /usr/lib/systemd/system/wicked.service ] && [ ! -e "$cfg" ] && [ ! -L "$cfg" ]; then
+      printf '%s\n' "STARTMODE='auto'" "BOOTPROTO='dhcp'" > "$cfg"
+    fi
 - trigger: post-files
   action: |
     #!/bin/sh

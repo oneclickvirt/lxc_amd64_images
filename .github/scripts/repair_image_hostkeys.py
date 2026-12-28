@@ -4,6 +4,7 @@ import argparse
 import io
 import lzma
 import os
+import re
 from pathlib import Path, PurePosixPath
 import shutil
 import subprocess
@@ -59,12 +60,33 @@ def repair_tar(path, target):
                 raise ValueError('Fedora cloud archive lacks cloud-init-local.service')
             omit.add('etc/cloud/cloud-init.disabled')
             add_local = local_link not in names
+    # Some retained raw Leap cloud variants have only ifcfg-lo and
+    # cloud-init.disabled. Keep custom network data and avoid installing RPMs.
+    leap = re.fullmatch(r'opensuse_(15\.[456])_\1_(?:x86_64|amd64|arm64|aarch64)_cloud\.tar\.xz', path.name)
+    if leap:
+        if 'usr/lib/os-release' not in names or 'usr/lib/systemd/system/wicked.service' not in names or local_unit not in names:
+            raise ValueError('Expected wicked and cloud-init-local in the Leap cloud archive')
+        omit.add('etc/cloud/cloud-init.disabled')
+        add_local = local_link not in names
+        interface = 'etc/sysconfig/network/ifcfg-eth0'
+        if interface not in names:
+            additions[interface] = "STARTMODE='auto'\nBOOTPROTO='dhcp'\n"
     removed = 0
     # Streaming preserves modes, owners, symlinks, hardlinks, PAX attributes
     # and file contents. Private key members are skipped, never extracted.
     with tarfile.open(path, 'r|xz') as source, lzma.open(target, 'wb', preset=3) as compressed, tarfile.open(fileobj=compressed, mode='w|') as output:
         for member in source:
             name = member_name(member.name)
+            if leap and name == 'usr/lib/os-release':
+                if not member.isfile() or member.size > 65536:
+                    raise ValueError('Invalid Leap release identity')
+                data = source.extractfile(member).read()
+                identity = {k: v.strip('"') for k, _, v in
+                            (line.partition('=') for line in data.decode().splitlines())}
+                if identity.get('ID') != 'opensuse-leap' or identity.get('VERSION_ID') != leap[1]:
+                    raise ValueError('Leap release identity does not match the selected image')
+                output.addfile(member, io.BytesIO(data))
+                continue
             if KEY_PATH.fullmatch(name):
                 removed += 1
                 continue
