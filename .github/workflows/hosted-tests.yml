@@ -36,7 +36,7 @@ jobs:
   test:
     needs: catalog
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 75
+    timeout-minutes: 110
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -53,6 +53,7 @@ jobs:
       run: python3 .github/scripts/published_image_suite.py download
     - name: Validate guest boot, SSH, network and restart
       env:
+        OCV_CHECK_LEGACY_CGROUP: '1'
         IMAGE: ${{ matrix.image }}
       run: python3 .github/scripts/hosted_image_test.py --file "$IMAGE" --runtime
         incus

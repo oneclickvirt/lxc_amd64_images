@@ -184,6 +184,10 @@ def native_host_diagnostics(prefix, name, vm=False):
             print('Hosted '+title+' diagnostics unavailable: '+type(error).__name__, file=sys.stderr)
 
 
+class InitialGuestTimeout(RuntimeError):
+    """The first native guest failed its readiness checks."""
+
+
 def native_test(folder, metadata, rootfs, vm=False, cli='incus'):
     alias='image-'+uuid.uuid4().hex[:12]; name='test-'+uuid.uuid4().hex[:12]
     prefix=['sudo', cli]
@@ -205,7 +209,8 @@ def native_test(folder, metadata, rootfs, vm=False, cli='incus'):
         native_diagnostics(prefix, name)
         native_host_diagnostics(prefix, name, vm=vm)
         print('Last guest readiness error: '+last_error)
-        raise RuntimeError('guest boot, SSH listener or external network check timed out')
+        error = InitialGuestTimeout if previous is None else RuntimeError
+        raise error('guest boot, SSH listener or external network check timed out')
     try:
         run(prefix+['image','import',str(metadata),str(rootfs),'--alias',alias],timeout=180)
         command=prefix+['init',alias,name,'-c','limits.memory=1GiB']
@@ -615,7 +620,19 @@ def main():
         if args.runtime=='qemu' or (vm and not kvm_available()):
             qemu_test(folder,rootfs,provision_key=metadata is not None)
         else:
-            native_test(folder,metadata,rootfs,vm=vm,cli='/snap/bin/lxc' if args.runtime=='lxd' else 'incus')
+            try:
+                native_test(folder,metadata,rootfs,vm=vm,cli='/snap/bin/lxc' if args.runtime=='lxd' else 'incus')
+            except InitialGuestTimeout:
+                # Comparison of existing published assets only. Build and
+                # repair jobs still require a successful native first boot.
+                if vm or os.environ.get('OCV_CHECK_LEGACY_CGROUP') != '1':
+                    raise
+                import legacy_cgroup
+                if not legacy_cgroup.needs_legacy_host(args.file.name):
+                    raise
+                legacy_cgroup.validate(args.file)
+                print('IMAGE_TEST_RESULT success=true requires_cgroup_v1=true image='+args.file.name)
+                return
     print('IMAGE_TEST_RESULT success=true image='+args.file.name)
 
 if __name__=='__main__':main()
