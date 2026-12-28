@@ -1520,6 +1520,10 @@ actions:
           ;;
       esac
     fi
+    if [ ! -e /etc/resolv.conf ]; then
+      rm -f /etc/resolv.conf
+      touch /etc/resolv.conf
+    fi
 - trigger: post-files
   action: |
     #!/bin/sh
