@@ -3,6 +3,7 @@ import importlib.util
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -20,6 +21,44 @@ DEFINITION = "image:\n  distribution: fixture\nsource:\n  downloader: fixture\na
 
 
 class ImageSourceRefreshTests(unittest.TestCase):
+    def test_pve_container_hook_preserves_cloud_networking_on_refresh(self):
+        hook = SCRIPTS.parents[1] / "bash_insert_content.text"
+        path = self.root / "images_yaml/debian.yaml"
+        hooks.append(path, hook)
+        hooks.append(path, hook)
+        marker = "# Install ifupdown2"
+        for definition in [path, *(hook.parent / "images_yaml" / (name + ".yaml")
+                                   for name in ("debian", "ubuntu", "kali"))]:
+            entry, = [a for a in verify(definition.read_text())["actions"] if marker in a["action"]]
+            self.assertEqual(entry["types"], ["container"])
+            self.assertEqual(set(entry["variants"]), {"cloud", "default"})
+            snippet = entry["action"][entry["action"].index(marker):]
+            self.assertIn(snippet.strip(), hook.read_text().replace("\n    ", "\n"))
+
+        # Run just the networking fragment in a disposable tree with mock tools.
+        for cloud, ifup in ((True, True), (True, False), (False, True), (False, False)):
+            with self.subTest(cloud=cloud, ifup=ifup), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / "etc/netplan").mkdir(parents=True)
+                (root / "etc/debian_version").touch()
+                for name, enabled in (("cloud-init", cloud), ("ifup", ifup)):
+                    if enabled:
+                        (root / name).touch(mode=0o755)
+                for tool in ("mkdir", "rm", "grep"):
+                    (root / tool).symlink_to(shutil.which(tool))
+                for tool in ("apt-get", "systemctl"):
+                    stub = root / tool
+                    stub.write_text("#!/bin/sh\necho called\nexit 1\n")
+                    stub.chmod(0o755)
+                shell = 'export PATH="$PWD"\n'
+                result = subprocess.run(["sh", "-ec", shell + snippet.replace("/etc/", "./etc/")],
+                                        cwd=tmp, check=True, text=True, capture_output=True)
+                self.assertTrue((root / "etc/network").is_dir())
+                self.assertEqual((root / "etc/netplan").is_dir(), cloud or not ifup)
+                self.assertEqual((root / "etc/network/interfaces").exists(), ifup and not cloud)
+                if cloud:
+                    self.assertEqual(result.stdout, "")
+
     def test_published_leap_definition_keeps_legacy_container_dhcp(self):
         definition = verify((SCRIPTS.parents[1] / 'images_yaml/opensuse.yaml').read_text())
         hook, = [item for item in definition['actions'] if 'hosted-leap-container-dhcp' in item['action']]
