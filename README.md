@@ -4,6 +4,8 @@
 
 ## 说明
 
+在 [Hosted published image tests](https://github.com/oneclickvirt/lxc_amd64_images/actions/workflows/hosted-tests.yml) 的 `image` 中填写 1 至 32 个不同的 Release 完整文件名，用空格分隔。缺失或不匹配的文件会使整次选择失败。留空时按 `scope` 执行。
+
 Releases中的镜像(每日拉取镜像进行自动修补和更新)：
 
 已预安装：wget curl openssh-server sshpass sudo cron(cronie) lsof iptables dos2unix

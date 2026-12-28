@@ -10,14 +10,13 @@ name: Hosted published image tests
         - full
         default: smoke
       image:
-        description: Exact asset filename; empty selects the suite
+        description: 1–32 exact filenames separated by spaces, or leave empty for suite
         type: string
         default: ''
 permissions:
   contents: read
 concurrency:
-  group: hosted-published-image-tests-${{ inputs.image || inputs.scope || 'smoke'
-    }}
+  group: hosted-published-image-tests-${{ inputs.image && github.run_id || inputs.scope || 'smoke' }}
   cancel-in-progress: false
 jobs:
   catalog:

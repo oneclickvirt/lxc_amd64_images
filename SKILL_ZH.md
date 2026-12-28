@@ -16,6 +16,8 @@ metadata:
 - 按系统及架构过滤真实文件名；结果为空即为不可用，不自动以 amd64 替代 ARM64。
 - 区分 rootfs/LXC、Incus/LXD 元数据配对、QCOW2/KVM 和 ISO，导入前核对校验及验证信息，不将模板当作程序执行。
 
+在 [Hosted published image tests](https://github.com/oneclickvirt/lxc_amd64_images/actions/workflows/hosted-tests.yml) 的 `image` 中填写 1 至 32 个不同的 Release 完整文件名，用空格分隔。缺失或不匹配的文件会使整次选择失败。留空时按 `scope` 执行。
+
 ## 安装和更新
 
 ```bash
