@@ -20,6 +20,14 @@ DEFINITION = "image:\n  distribution: fixture\nsource:\n  downloader: fixture\na
 
 
 class ImageSourceRefreshTests(unittest.TestCase):
+    def test_published_leap_definition_keeps_legacy_container_dhcp(self):
+        definition = verify((SCRIPTS.parents[1] / 'images_yaml/opensuse.yaml').read_text())
+        hook, = [item for item in definition['actions'] if 'hosted-leap-container-dhcp' in item['action']]
+        self.assertEqual(hook['types'], ['container'])
+        self.assertEqual(set(hook['releases']), {'15.4', '15.5', '15.6'})
+        self.assertIn("BOOTPROTO='dhcp'", hook['action'])
+        self.assertIn('[ ! -e "$cfg" ] && [ ! -L "$cfg" ]', hook['action'])
+
     def test_file_permissions_survive_yaml_refresh_without_decimal_conversion(self):
         for mode in ['0600', '0440', '0755', '644']:
             document = verify(DEFINITION + 'files:\n- path: /fixture\n  mode: ' + mode + '\n')

@@ -17,6 +17,9 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
         CI_IMAGE_PYTHON: ${{ runner.temp }}/image-definition-check/bin/python
+    - name: Check compatibility of refreshed definitions before publishing
+      shell: bash
+      run: '"$RUNNER_TEMP/image-definition-check/bin/python" -B -m unittest discover -s .github/tests -p test_image_source_refresh.py'
     - name: Commit validated source snapshot
       if: github.event_name != 'workflow_dispatch' || inputs.publish
       shell: bash
