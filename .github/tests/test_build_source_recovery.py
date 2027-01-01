@@ -38,6 +38,26 @@ Path('disk.qcow2').write_bytes(b'complete')
         self.assertEqual(calls, 'xx')
         self.assertEqual(output, b'complete')
 
+    def test_wget_network_failure_retries_once_and_clears_partial_output(self):
+        value, calls, output = self.execute('''p=Path('calls'); count=len(p.read_text()) if p.exists() else 0
+p.write_text('x'*(count+1))
+if count==0:
+ Path('disk.qcow2').write_bytes(b'partial')
+ print('WARNING: fetching https://downloads.openwrt.org/packages.adb: unexpected end of file')
+ print('ERROR: wget: exited with error 4')
+ sys.exit(1)
+assert not Path('disk.qcow2').exists()
+Path('disk.qcow2').write_bytes(b'complete')
+''')
+        self.assertEqual(value.returncode, 0, value.stderr)
+        self.assertEqual(calls, 'xx')
+        self.assertEqual(output, b'complete')
+
+    def test_persistent_wget_network_failure_stops_after_two_attempts(self):
+        value, calls, _ = self.execute('p=Path("calls"); p.write_text((p.read_text() if p.exists() else "")+"x")\nprint("ERROR: wget: exited with error 4")\nprint("WARNING: fetching packages.adb: unexpected end of file")\nsys.exit(1)\n')
+        self.assertEqual(value.returncode, 1, value.stderr)
+        self.assertEqual(calls, 'xx')
+
     def test_compile_and_signature_failures_do_not_retry(self):
         for message in ['compile hook failed', "E: Couldn't download packages: GPG check FAILED"]:
             value, calls, _ = self.execute('p=Path("calls"); p.write_text((p.read_text() if p.exists() else "")+"x")\nprint('+repr(message)+')\nsys.exit(17)\n')

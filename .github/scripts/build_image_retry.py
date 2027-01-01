@@ -11,7 +11,7 @@ import time
 
 OUTPUTS = ('incus.tar.xz', 'lxd.tar.xz', 'meta.tar.xz', 'rootfs.squashfs',
            'rootfs.tar.xz', 'disk.qcow2', 'disk_compressed.qcow2')
-NETWORK = re.compile(r"couldn.t download packages|failed retrieving file .* from .* (?:timed out|operation too slow)|HTTP[^\n]*(?:429|500|502|503|504)|connection (?:reset|refused)|temporary failure in name resolution|could not resolve host|TLS handshake timeout|unexpected EOF", re.I)
+NETWORK = re.compile(r"couldn.t download packages|failed retrieving file .* from .* (?:timed out|operation too slow)|HTTP[^\n]*(?:429|500|502|503|504)|connection (?:reset|refused)|temporary failure in name resolution|could not resolve host|TLS handshake timeout|unexpected (?:EOF|end of file)|\bwget:\s+exited with error 4\b", re.I)
 INTEGRITY = re.compile(r'bad signature|invalid signature|invalid checksum|hash sum mismatch|BADSIG|NO_PUBKEY|GPG check FAILED|certificate verify failed', re.I)
 XATTR_ENODATA = re.compile(r'rsync:[^\n]*get_xattr_data:[^\n]*lgetxattr\([^\n]*"security[.]selinux"[^\n]*No data available \(61\)', re.I)
 
